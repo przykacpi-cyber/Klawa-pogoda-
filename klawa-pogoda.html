@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KLAWA POGODA</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;color:#fff;background:linear-gradient(170deg,var(--a),var(--b)) fixed;--a:#2f8cff;--b:#8fd0ff;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+body.cloud{--a:#56657a;--b:#9aa8ba}body.rain{--a:#1f3350;--b:#4a6785}body.snow{--a:#5a738f;--b:#a7bdd3}
+body.storm{--a:#1a1030;--b:#463463}body.night{--a:#070d24;--b:#1d2c5a}body.fog{--a:#6c7580;--b:#b5bbc2}
+main{max-width:640px;margin:0 auto;padding:14px 16px 40px}
+header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+header svg{width:48px;height:48px;flex:none}
+h1{font-size:26px;letter-spacing:.04em;margin:0;font-weight:900;text-shadow:0 2px 8px #0004}
+.bar{display:flex;gap:8px;position:relative}
+input{flex:1;min-width:0;font:inherit;padding:12px 14px;border-radius:14px;border:0;background:#ffffff2e;color:#fff;outline:0}
+input::placeholder{color:#ffffffbb}input:focus-visible,button:focus-visible{outline:2px solid #fff}
+button{font:inherit;border:0;border-radius:14px;background:#ffffff2e;color:#fff;padding:0 14px;cursor:pointer}
+button:hover{background:#ffffff47}
+#sug{position:absolute;top:52px;left:0;right:0;background:#14202ff2;border-radius:14px;z-index:5;overflow:hidden;display:none}
+#sug button{display:block;width:100%;text-align:left;padding:11px 14px;border-radius:0;background:none;border-bottom:1px solid #ffffff1f}
+#sug small{opacity:.7}
+#favs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}
+#favs button{padding:6px 12px;font-size:14px}
+#status{min-height:20px;margin:10px 2px;font-size:14px;opacity:.9}
+.hero{text-align:center;padding:10px 0 18px}
+.hero .city{font-size:22px;font-weight:700}.hero .sub{opacity:.85;font-size:14px}
+.hero svg{width:130px;height:130px;filter:drop-shadow(0 6px 12px #0004)}
+.temp{font-size:84px;font-weight:300;line-height:1}.desc{font-size:22px;margin-top:4px}
+.panel{background:#ffffff24;border-radius:20px;padding:14px 16px;margin-top:14px;backdrop-filter:blur(6px)}
+.panel h2{font-size:16px;margin:0 0 10px;font-weight:700}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px}
+.tile b{display:block;font-size:26px;font-weight:600}.tile span{font-size:13px;opacity:.85}
+.wind{display:flex;align-items:center;gap:10px}.wind svg{width:40px;height:40px}
+.strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.h{flex:none;width:50px;text-align:center;font-size:13px}
+.h svg{width:30px;height:30px}.h .b{height:64px;display:flex;align-items:flex-end;justify-content:center;margin:4px 0}
+.h .b i{display:block;width:22px;border-radius:5px 5px 0 0;min-height:2px;background:#fff3}
+.h em{font-style:normal;font-size:11px;opacity:.9;display:block;min-height:14px}
+.note{font-size:12px;opacity:.8;margin-top:4px}
+.row{display:grid;grid-template-columns:78px 36px 1fr auto;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #ffffff26;font-size:15px}
+.row:first-of-type{border-top:0}.row svg{width:32px;height:32px}.row small{opacity:.8}
+@media(prefers-reduced-motion:no-preference){.hero svg{animation:f 4s ease-in-out infinite}@keyframes f{50%{transform:translateY(-6px)}}}
+</style></head><body>
+<main>
+<header>
+<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M16 50h32a12 12 0 0 0 1.5-23.9A16 16 0 0 0 18.5 30 10 10 0 0 0 16 50z" fill="#eaf4ff"/><text x="32" y="44" font-size="28" font-weight="900" text-anchor="middle" fill="#000" font-family="Arial Black,Arial,sans-serif">K</text></svg>
+<h1>KLAWA POGODA</h1></header>
+<div class="bar">
+<input id="q" type="search" placeholder="Wpisz miasto, np. Kielce" autocomplete="off" aria-label="Miasto">
+<button id="gps" title="Moja lokalizacja" aria-label="Moja lokalizacja">📍</button>
+<button id="fav" title="Dodaj do ulubionych" aria-label="Ulubione">☆</button>
+<div id="sug"></div></div>
+<div id="favs"></div>
+<div id="status"></div>
+<div id="app"></div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let place=store.get('kp_place')||{name:'Kielce',country:'Polska',lat:50.8661,lon:20.6286};
+let favs=store.get('kp_favs')||[];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CL='<path d="M16 50h32a12 12 0 0 0 1.5-23.9A16 16 0 0 0 18.5 30 10 10 0 0 0 16 50z" fill="FILL"/>';
+const cloud=(f='#fff')=>CL.replace('FILL',f);
+const sunG='<g stroke="#ffc93c" stroke-width="4" stroke-linecap="round"><path d="M32 6v6M32 52v6M6 32h6M52 32h6M13.6 13.6l4.2 4.2M46.2 46.2l4.2 4.2M13.6 50.4l4.2-4.2M46.2 17.8l4.2-4.2"/></g><circle cx="32" cy="32" r="12" fill="#ffc93c"/>';
+const moon='<path d="M42 12a20 20 0 1 0 12 34A17 17 0 0 1 42 12z" fill="#f3efc8"/>';
+function icon(k,night){const w=b=>`<svg viewBox="0 0 64 64">${b}</svg>`;
+ switch(k){
+ case'sun':return w(night?moon:sunG);
+ case'partly':return w((night?'<g transform="translate(-8 -10) scale(.8)">'+moon+'</g>':'<g transform="translate(-10 -10) scale(.75)">'+sunG+'</g>')+'<g transform="translate(4 4)">'+cloud()+'</g>');
+ case'cloud':return w(cloud('#e3e8ee'));
+ case'fog':return w(cloud('#d5dae0')+'<g stroke="#fff" stroke-width="3.5" stroke-linecap="round"><path d="M14 54h36M20 60h28"/></g>');
+ case'rain':return w(cloud('#cfd9e6')+'<g stroke="#4aa3ff" stroke-width="4" stroke-linecap="round"><path d="M22 54l-3 7M34 54l-3 7M46 54l-3 7"/></g>');
+ case'snow':return w(cloud('#e8f0f8')+'<g fill="#fff"><circle cx="21" cy="57" r="3"/><circle cx="33" cy="58" r="3"/><circle cx="45" cy="57" r="3"/></g>');
+ case'storm':return w(cloud('#9aa3b5')+'<path d="M35 44l-8 12h7l-3 8 11-14h-7z" fill="#ffd23c"/>');
+ case'wind':return w('<g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M8 24h30a7 7 0 1 0-7-7"/><path d="M8 36h42a7 7 0 1 1-7 7"/><path d="M8 48h20"/></g>');
+ }}
+const KIND=c=>c<=1?'sun':c==2?'partly':c==3?'cloud':c<=48?'fog':c<=67?'rain':c<=77?'snow':c<=82?'rain':c<=86?'snow':'storm';
+const NAME={0:'Bezchmurnie',1:'Prawie bezchmurnie',2:'Niewielkie przejaśnienia',3:'Pochmurno',45:'Mgła',48:'Mgła szronowa',51:'Lekka mżawka',53:'Mżawka',55:'Silna mżawka',56:'Marznąca mżawka',57:'Silna marznąca mżawka',61:'Lekki deszcz',63:'Deszcz',65:'Silny deszcz',66:'Marznący deszcz',67:'Silny marznący deszcz',71:'Lekki śnieg',73:'Śnieg',75:'Silny śnieg',77:'Ziarna śniegu',80:'Przelotny deszcz',81:'Przelotne opady',82:'Ulewa',85:'Przelotny śnieg',86:'Silny przelotny śnieg',95:'Burza',96:'Burza z gradem',99:'Burza z silnym gradem'};
+const PTYPE=c=>c>=95?'burza'+(c>=96?' z gradem':''):KIND(c)=='snow'?'śnieg':KIND(c)=='rain'?(c<=57?'mżawka':c==56||c==66||c==67?'marznący deszcz':'deszcz'):'';
+const BAR=c=>c>=95?'#b48cff':KIND(c)=='snow'?'#ffffff':'#4aa3ff';
+function wind(v){return v>=62?['pizga jak na kieleckim dworcu',3]:v>=40?['duży',2]:v>=20?['średni',1]:['mały',0]}
+function uvCat(u){return u<3?'niski':u<6?'umiarkowany':u<8?'wysoki':u<11?'bardzo wysoki':'ekstremalny'}
+const r=n=>Math.round(n);
+function advice(d){const a=[],t=d.current.apparent_temperature,k=KIND(d.current.weather_code),w=d.current.wind_speed_10m,u=Math.max(d.current.uv_index||0,0);
+ if(t<-10)a.push('Mróz — gruba kurtka, czapka, szalik i rękawice.');else if(t<0)a.push('Zimowa kurtka, czapka i rękawice.');else if(t<10)a.push('Ciepła kurtka i długie spodnie.');else if(t<18)a.push('Lekka kurtka lub bluza.');else if(t<26)a.push('T-shirt i lekkie spodnie wystarczą.');else a.push('Upał — lekkie ubranie i dużo wody.');
+ const hrs=d.hourly.time.map((x,i)=>i).slice(d._i,d._i+12);const rain=hrs.some(i=>d.hourly.precipitation_probability[i]>50&&KIND(d.hourly.weather_code[i])!='snow');
+ if(k=='storm')a.push('Burza — lepiej zostać w środku.');else if(k=='rain'||rain)a.push('Weź parasol lub kurtkę przeciwdeszczową.');else if(k=='snow')a.push('Śnieg — buty z dobrą podeszwą.');
+ if(w>=40)a.push('Mocny wiatr — wybierz coś wiatroszczelnego.');if(u>=6)a.push('Wysokie UV — krem z filtrem i okulary.');return a.join(' ')}
+async function load(){
+ $('#status').textContent='Pobieram pogodę…';
+ const p=new URLSearchParams({latitude:place.lat,longitude:place.lon,timezone:'auto',forecast_days:14,wind_speed_unit:'kmh',
+ current:'temperature_2m,apparent_temperature,weather_code,precipitation,wind_speed_10m,wind_gusts_10m,is_day,uv_index,shortwave_radiation',
+ hourly:'temperature_2m,precipitation_probability,precipitation,weather_code,is_day',
+ daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,sunrise,sunset,uv_index_max'});
+ try{const res=await fetch('https://api.open-meteo.com/v1/forecast?'+p);if(!res.ok)throw 0;const d=await res.json();render(d);
+  $('#status').textContent='Zaktualizowano '+new Date().toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'})+' · dane: Open-Meteo'}
+ catch(e){$('#status').textContent='Nie udało się pobrać pogody. Sprawdź internet i spróbuj ponownie.'}}
+function render(d){
+ const c=d.current,code=c.weather_code,night=!c.is_day,k=KIND(code);
+ d._i=Math.max(0,d.hourly.time.indexOf(c.time.slice(0,13)+':00'));
+ document.body.className=night&&k!='rain'&&k!='snow'&&k!='storm'?'night':({sun:'sun',partly:'sun',cloud:'cloud',fog:'fog',rain:'rain',snow:'snow',storm:'storm'})[k];
+ const sunT=c.is_day?c.temperature_2m+Math.min(7,(c.shortwave_radiation||0)/130):null;
+ const ws=wind(c.wind_speed_10m),pt=PTYPE(code);
+ const fmt=(s,o)=>new Date(s).toLocaleString('pl-PL',o);
+ const dayStr=new Date(c.time).toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long'});
+ let h='';for(let i=d._i;i<d._i+24&&i<d.hourly.time.length;i++){const mm=d.hourly.precipitation[i],pr=d.hourly.precipitation_probability[i],cd=d.hourly.weather_code[i];
+  h+=`<div class="h"><div>${i==d._i?'teraz':d.hourly.time[i].slice(11,13)+':00'}</div>${icon(KIND(cd),!d.hourly.is_day[i])}<div>${r(d.hourly.temperature_2m[i])}°</div><div class="b"><i style="height:${Math.min(100,mm/5*100)}%;background:${BAR(cd)};opacity:${mm>0?.6+.4*(pr||0)/100:.25}"></i></div><em>${mm>0?mm.toFixed(1)+' mm':''}</em><em>${pr!=null?pr+'%':''}</em></div>`}
+ let dl='';d.daily.time.forEach((t,i)=>{const cd=d.daily.weather_code[i],dt=new Date(t+'T12:00');
+  dl+=`<div class="row"><div>${i==0?'Dziś':dt.toLocaleDateString('pl-PL',{weekday:'short',day:'numeric',month:'numeric'})}</div>${icon(KIND(cd),false)}<div>${NAME[cd]||''}<br><small>opady ${d.daily.precipitation_sum[i].toFixed(1)} mm · ${d.daily.precipitation_probability_max[i]??0}% · UV ${r(d.daily.uv_index_max[i])}</small></div><div><b>${r(d.daily.temperature_2m_max[i])}°</b> <small>${r(d.daily.temperature_2m_min[i])}°</small></div></div>`});
+ $('#app').innerHTML=`
+ <section class="hero"><div class="city">${esc(place.name)}</div><div class="sub">${esc(place.country||'')}${place.country?' · ':''}${dayStr}</div>
+ ${icon(k,night)}<div class="temp">${r(c.temperature_2m)}°</div><div class="desc">${NAME[code]||''}</div></section>
+ <section class="panel"><div class="tiles">
+ <div class="tile"><b>${r(c.apparent_temperature)}°</b><span>odczuwalna</span></div>
+ <div class="tile"><b>${r(c.temperature_2m)}°</b><span>w cieniu</span></div>
+ <div class="tile"><b>${sunT==null?'—':r(sunT)+'°'}</b><span>w słońcu (szacunek)</span></div>
+ <div class="tile"><b>${r(Math.max(c.uv_index||0,0))}</b><span>indeks UV · ${uvCat(c.uv_index||0)}</span></div>
+ <div class="tile"><b>${c.precipitation>0?c.precipitation.toFixed(1)+' mm':'brak'}</b><span>${c.precipitation>0&&pt?pt:'opady teraz'}</span></div>
+ <div class="tile wind">${ws[1]>=2?icon('wind'):''}<div><b>${r(c.wind_speed_10m)} km/h</b><span>wiatr: ${ws[0]}</span></div></div>
+ </div></section>
+ <section class="panel"><h2>Opady w najbliższych 24 godzinach</h2><div class="strip">${h}</div><div class="note">Pełny słupek = 5 mm na godzinę. Kolor: niebieski deszcz, biały śnieg, fioletowy burza. Pod słupkiem szansa opadów.</div></section>
+ <section class="panel"><h2>Słońce</h2><div class="tiles"><div class="tile"><b>${fmt(d.daily.sunrise[0],{hour:'2-digit',minute:'2-digit'})}</b><span>wschód</span></div><div class="tile"><b>${fmt(d.daily.sunset[0],{hour:'2-digit',minute:'2-digit'})}</b><span>zachód</span></div></div></section>
+ <section class="panel"><h2>Jak się ubrać</h2><div>${advice(d)}</div></section>
+ <section class="panel"><h2>14 dni</h2>${dl}</section>`;
+ renderFav()}
+function setPlace(p){place=p;store.set('kp_place',p);$('#q').value='';hideSug();load()}
+function renderFav(){const on=favs.some(f=>f.lat==place.lat&&f.lon==place.lon);$('#fav').textContent=on?'★':'☆';
+ $('#favs').innerHTML=favs.map((f,i)=>`<button data-i="${i}">${esc(f.name)}</button>`).join('')}
+$('#favs').onclick=e=>{const b=e.target.closest('button');if(b)setPlace(favs[b.dataset.i])};
+$('#fav').onclick=()=>{const i=favs.findIndex(f=>f.lat==place.lat&&f.lon==place.lon);i>=0?favs.splice(i,1):favs.push(place);store.set('kp_favs',favs);renderFav()};
+function hideSug(){$('#sug').style.display='none'}
+let tm,found=[];
+$('#q').oninput=e=>{clearTimeout(tm);const v=e.target.value.trim();if(v.length<2)return hideSug();
+ tm=setTimeout(async()=>{try{const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&language=pl&name='+encodeURIComponent(v));const j=await r.json();found=j.results||[];
+  $('#sug').innerHTML=found.length?found.map((x,i)=>`<button data-i="${i}">${esc(x.name)} <small>${esc([x.admin1,x.country].filter(Boolean).join(', '))}</small></button>`).join(''):'<button disabled>Nie znaleziono takiego miasta</button>';
+  $('#sug').style.display='block'}catch(e){}},300)};
+$('#sug').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){const x=found[b.dataset.i];setPlace({name:x.name,country:x.country||'',lat:x.latitude,lon:x.longitude})}};
+document.addEventListener('click',e=>{if(!e.target.closest('.bar'))hideSug()});
+$('#gps').onclick=()=>{if(!navigator.geolocation){$('#status').textContent='Ta przeglądarka nie obsługuje lokalizacji.';return}
+ $('#status').textContent='Ustalam lokalizację…';
+ navigator.geolocation.getCurrentPosition(async pos=>{const lat=+pos.coords.latitude.toFixed(3),lon=+pos.coords.longitude.toFixed(3);let name='Moja lokalizacja',country='';
+  try{const j=await(await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=pl`)).json();name=j.city||j.locality||name;country=j.countryName||''}catch(e){}
+  setPlace({name,country,lat,lon})},()=>{$('#status').textContent='Brak zgody na lokalizację. Włącz ją w ustawieniach przeglądarki albo wpisz miasto.'},{timeout:10000})};
+renderFav();load();setInterval(load,600000);
+</script></body></html>
