@@ -2,6 +2,8 @@
 <html lang="pl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>KLAWA POGODA</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;color:#fff;background:linear-gradient(170deg,var(--a),var(--b)) fixed;--a:#2f8cff;--b:#8fd0ff;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
@@ -49,6 +51,14 @@ main{position:relative;z-index:1}
 .it i{font-style:normal;font-size:26px;width:34px;text-align:center}
 .cd{text-align:center;margin-bottom:4px}.cd span{display:block;font-size:14px;opacity:.9}.cd b{font-size:30px;font-weight:600}
 #arc{width:100%;height:auto;display:block;margin:6px 0 12px}
+.pr{margin:8px 0}.pl{display:flex;justify-content:space-between;align-items:baseline;font-size:14px}.pl b{font-size:18px}
+.pt{height:12px;border-radius:8px;background:#ffffff2e;overflow:hidden;margin-top:4px}.pt i{display:block;height:100%;border-radius:8px;transition:width .6s}
+.pr.main .pt{height:18px}.pr.main .pl b{font-size:32px;font-weight:600}
+.aq{display:flex;align-items:center;gap:14px;margin-bottom:12px}.aq .face{font-size:54px;line-height:1}.aq b{font-size:20px}.aq span{font-size:13px;opacity:.85}
+.sc{position:relative;display:flex;height:12px;border-radius:8px;margin:6px 0 16px}.sc i{flex:1}.sc i:first-child{border-radius:8px 0 0 8px}.sc i:nth-child(6){border-radius:0 8px 8px 0}
+.sc u{position:absolute;top:-4px;width:6px;height:20px;border-radius:3px;background:#fff;box-shadow:0 0 4px #000a;transform:translateX(-3px)}
+#map{height:300px;border-radius:14px;overflow:hidden;position:relative;z-index:0;isolation:isolate;background:#14202f}
+.mc{display:flex;align-items:center;gap:10px;margin-top:10px}.mc input{flex:1;padding:0;background:none;height:28px}.mc button{padding:6px 14px}
 </style></head><body>
 <canvas id="fx"></canvas>
 <main>
@@ -103,7 +113,8 @@ async function load(){
  current:'temperature_2m,apparent_temperature,weather_code,precipitation,wind_speed_10m,wind_gusts_10m,is_day,uv_index,shortwave_radiation',
  hourly:'temperature_2m,precipitation_probability,precipitation,weather_code,is_day',
  daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,sunrise,sunset,uv_index_max'});
- try{const res=await fetch('https://api.open-meteo.com/v1/forecast?'+p);if(!res.ok)throw 0;const d=await res.json();render(d);
+ try{const aqp=fetch('https://air-quality-api.open-meteo.com/v1/air-quality?timezone=auto&current=european_aqi,pm10,pm2_5&latitude='+place.lat+'&longitude='+place.lon).then(x=>x.ok?x.json():null).catch(()=>null);
+  const res=await fetch('https://api.open-meteo.com/v1/forecast?'+p);if(!res.ok)throw 0;const d=await res.json();d.aq=await aqp;render(d);
   $('#status').textContent='Zaktualizowano '+new Date().toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'})+' · dane: Open-Meteo'}
  catch(e){$('#status').textContent='Nie udało się pobrać pogody. Sprawdź internet i spróbuj ponownie.'}}
 function render(d){
@@ -119,6 +130,7 @@ function render(d){
   h+=`<div class="h"><div>${i==d._i?'teraz':d.hourly.time[i].slice(11,13)+':00'}</div>${icon(KIND(cd),!d.hourly.is_day[i])}<div>${r(d.hourly.temperature_2m[i])}°</div><div class="b"><i style="height:${Math.min(100,mm/5*100)}%;background:${BAR(cd)};opacity:${mm>0?.6+.4*(pr||0)/100:.25}"></i></div><em>${mm>0?mm.toFixed(1)+' mm':''}</em><em>${pr!=null?pr+'%':''}</em></div>`}
  let dl='';d.daily.time.forEach((t,i)=>{const cd=d.daily.weather_code[i],dt=new Date(t+'T12:00');
   dl+=`<div class="row"><div>${i==0?'Dziś':dt.toLocaleDateString('pl-PL',{weekday:'short',day:'numeric',month:'numeric'})}</div>${icon(KIND(cd),false)}<div>${NAME[cd]||''}<br><small>opady ${d.daily.precipitation_sum[i].toFixed(1)} mm · ${d.daily.precipitation_probability_max[i]??0}% · UV ${r(d.daily.uv_index_max[i])}</small></div><div><b>${r(d.daily.temperature_2m_max[i])}°</b> <small>${r(d.daily.temperature_2m_min[i])}°</small></div></div>`});
+ if(mapPanel.parentNode)mapPanel.remove();
  $('#app').innerHTML=`
  <section class="hero"><div class="city">${esc(place.name)}</div><div class="sub">${esc(place.country||'')}${place.country?' · ':''}${dayStr}</div>
  ${icon(k,night)}<div class="temp">${r(c.temperature_2m)}°</div><div class="desc">${NAME[code]||''}</div></section>
@@ -130,11 +142,13 @@ function render(d){
  <div class="tile"><b>${c.precipitation>0?c.precipitation.toFixed(1)+' mm':'brak'}</b><span>${c.precipitation>0&&pt?pt:'opady teraz'}</span></div>
  <div class="tile wind">${ws[1]>=2?icon('wind'):''}<div><b>${r(c.wind_speed_10m)} km/h</b><span>wiatr: ${ws[0]}</span></div></div>
  </div></section>
+ ${chanceHTML(d)}
  <section class="panel"><h2>Opady w najbliższych 24 godzinach</h2><div class="strip">${h}</div><div class="note">Pełny słupek = 5 mm na godzinę. Kolor: niebieski deszcz, biały śnieg, fioletowy burza. Pod słupkiem szansa opadów.</div></section>
+ ${aqHTML(d)}${mapHTML()}
  ${sunHTML(d)}
  ${fitHTML(d)}
  <section class="panel"><h2>14 dni</h2>${dl}</section>`;
- renderFav();tickSun()}
+ renderFav();tickSun();mountMap()}
 function setPlace(p){place=p;store.set('kp_place',p);$('#q').value='';hideSug();load()}
 function renderFav(){const on=favs.some(f=>f.lat==place.lat&&f.lon==place.lon);$('#fav').textContent=on?'★':'☆';
  $('#favs').innerHTML=favs.map((f,i)=>`<button data-i="${i}">${esc(f.name)}</button>`).join('')}
@@ -194,5 +208,39 @@ function tickSun(){const el=$('#cd');if(!el||!SUN)return;const now=Date.now()+SU
  const p=(now-rise)/(set-rise),dot=$('#sd'),pp=$('#arcp');
  if(p>=0&&p<=1){const x=150-130*Math.cos(Math.PI*p),y=100-80*Math.sin(Math.PI*p);dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.removeAttribute('display');pp.setAttribute('d',`M20 100A130 80 0 0 1 ${x} ${y}`)}else{dot.setAttribute('display','none');pp.setAttribute('d','')}}
 setInterval(tickSun,1000);
+/* szansa opadów */
+function pbar(l,v,main){const c=v>=70?'#4a8cff':v>=40?'#6fb2ff':'#a9d4ff';return `<div class="pr${main?' main':''}"><div class="pl"><span>${l}</span><b>${v==null?'—':v+'%'}</b></div><div class="pt"><i style="width:${v||0}%;background:${c}"></i></div></div>`}
+function chanceHTML(d){const h=d.hourly.precipitation_probability,i=d._i,n6=h.slice(i,i+6).filter(x=>x!=null);
+ return `<section class="panel"><h2>Szansa na opady</h2>${pbar('Teraz',h[i],true)}${pbar('Najbliższe 6 godzin (maks.)',n6.length?Math.max(...n6):null)}${pbar('Cały dzień (maks.)',d.daily.precipitation_probability_max[0])}</section>`}
+/* jakość powietrza */
+const AQ=[[20,'😄','Bardzo dobra','#3ddc84'],[40,'🙂','Dobra','#9be15d'],[60,'😐','Umiarkowana','#ffd23c'],[80,'😷','Zła','#ff9a3c'],[100,'🤢','Bardzo zła','#ff5252'],[1e9,'💀','Skrajnie zła','#b04bd8']];
+function aqHTML(d){const a=d.aq&&d.aq.current;if(!a||a.european_aqi==null)return '<section class="panel"><h2>Jakość powietrza</h2><div>Brak danych o jakości powietrza dla tego miejsca.</div></section>';
+ const v=Math.round(a.european_aqi),x=AQ[AQ.findIndex(y=>v<=y[0])];
+ return `<section class="panel"><h2>Jakość powietrza</h2><div class="aq"><div class="face">${x[1]}</div><div><b>${x[2]}</b><br><span>indeks EAQI: ${v}</span></div></div><div class="sc">${AQ.map(y=>`<i style="background:${y[3]}"></i>`).join('')}<u style="left:${Math.min(v,120)/120*100}%"></u></div><div class="tiles"><div class="tile"><b>${a.pm2_5==null?'—':r(a.pm2_5)}</b><span>PM2.5 µg/m³</span></div><div class="tile"><b>${a.pm10==null?'—':r(a.pm10)}</b><span>PM10 µg/m³</span></div></div></section>`}
+/* mapa burz */
+const mapPanel=document.createElement('section');mapPanel.className='panel';
+mapPanel.innerHTML='<h2>Mapa burz i opadów na żywo</h2><div id="map"></div><div class="mc"><button id="mp" aria-label="Odtwórz">▶</button><input type="range" id="ms" min="0" max="0" value="0" aria-label="Klatka radaru"><span id="mt"></span></div><div class="note">Radar pokazuje opady i komórki burzowe z ostatnich 2 godzin; im jaśniejszy kolor, tym silniejszy opad. To nie są pojedyncze wyładowania. Dane radaru: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener" style="color:#fff">RainViewer</a>, mapa © OpenStreetMap, © CARTO.</div>';
+const M=s=>mapPanel.querySelector(s);
+let map=null,marker=null,mapKey='',frames=[],host='',layers=[],fi=0,mtimer=null;
+function mapHTML(){return '<div id="mapSlot"></div>'}
+function showFrame(i){if(!map||!frames.length)return;fi=i;
+ if(!layers[i])layers[i]=L.tileLayer(host+frames[i].path+'/256/{z}/{x}/{y}/2/1_1.png',{opacity:0,maxNativeZoom:7,maxZoom:10,zIndex:5}).addTo(map);
+ layers.forEach((l,j)=>l&&l.setOpacity(j==i?.75:0));M('#ms').value=i;
+ M('#mt').textContent=new Date(frames[i].time*1000).toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'})+(i==frames.length-1?' (teraz)':'')}
+async function loadFrames(){try{const j=await(await fetch('https://api.rainviewer.com/public/weather-maps.json')).json();host=j.host;
+ const all=j.radar.past;layers.forEach(l=>l&&map.removeLayer(l));layers=[];frames=all.filter((x,i)=>(all.length-1-i)%2==0);
+ M('#ms').max=frames.length-1;showFrame(frames.length-1)}catch(e){M('#mt').textContent='Brak danych radaru'}}
+function stopPlay(){clearInterval(mtimer);mtimer=null;M('#mp').textContent='▶'}
+function togglePlay(){if(mtimer)return stopPlay();M('#mp').textContent='⏸';mtimer=setInterval(()=>showFrame((fi+1)%frames.length),1100)}
+function mountMap(){const slot=$('#mapSlot');if(!slot)return;slot.appendChild(mapPanel);
+ if(typeof L=='undefined'){M('#map').textContent='Nie udało się załadować mapy. Sprawdź internet.';return}
+ const key=place.lat+','+place.lon;
+ if(!map){map=L.map(M('#map'),{attributionControl:false}).setView([place.lat,place.lon],6);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:10}).addTo(map);
+  marker=L.circleMarker([place.lat,place.lon],{radius:7,color:'#fff',weight:2,fillColor:'#ff4d4d',fillOpacity:1}).addTo(map);
+  M('#mp').onclick=togglePlay;M('#ms').oninput=e=>{stopPlay();showFrame(+e.target.value)};
+  loadFrames();setInterval(loadFrames,600000)}
+ else if(key!=mapKey){map.setView([place.lat,place.lon],6);marker.setLatLng([place.lat,place.lon])}
+ mapKey=key;setTimeout(()=>map.invalidateSize(),60)}
 renderFav();load();setInterval(load,600000);
 </script></body></html>
