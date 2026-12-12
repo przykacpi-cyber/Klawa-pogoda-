@@ -40,7 +40,17 @@ button:hover{background:#ffffff47}
 .row{display:grid;grid-template-columns:78px 36px 1fr auto;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #ffffff26;font-size:15px}
 .row:first-of-type{border-top:0}.row svg{width:32px;height:32px}.row small{opacity:.8}
 @media(prefers-reduced-motion:no-preference){.hero svg{animation:f 4s ease-in-out infinite}@keyframes f{50%{transform:translateY(-6px)}}}
+
+#fx{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+main{position:relative;z-index:1}
+.fitw{display:flex;gap:16px;flex-wrap:wrap;align-items:center}.ft{flex:1 1 180px}
+.fit{flex:1 1 200px;display:flex;flex-direction:column;gap:6px}
+.it{display:flex;align-items:center;gap:10px;background:#ffffff1f;border-radius:12px;padding:6px 10px}
+.it i{font-style:normal;font-size:26px;width:34px;text-align:center}
+.cd{text-align:center;margin-bottom:4px}.cd span{display:block;font-size:14px;opacity:.9}.cd b{font-size:30px;font-weight:600}
+#arc{width:100%;height:auto;display:block;margin:6px 0 12px}
 </style></head><body>
+<canvas id="fx"></canvas>
 <main>
 <header>
 <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M16 50h32a12 12 0 0 0 1.5-23.9A16 16 0 0 0 18.5 30 10 10 0 0 0 16 50z" fill="#eaf4ff"/><text x="32" y="44" font-size="28" font-weight="900" text-anchor="middle" fill="#000" font-family="Arial Black,Arial,sans-serif">K</text></svg>
@@ -79,7 +89,7 @@ const KIND=c=>c<=1?'sun':c==2?'partly':c==3?'cloud':c<=48?'fog':c<=67?'rain':c<=
 const NAME={0:'Bezchmurnie',1:'Prawie bezchmurnie',2:'Niewielkie przejaśnienia',3:'Pochmurno',45:'Mgła',48:'Mgła szronowa',51:'Lekka mżawka',53:'Mżawka',55:'Silna mżawka',56:'Marznąca mżawka',57:'Silna marznąca mżawka',61:'Lekki deszcz',63:'Deszcz',65:'Silny deszcz',66:'Marznący deszcz',67:'Silny marznący deszcz',71:'Lekki śnieg',73:'Śnieg',75:'Silny śnieg',77:'Ziarna śniegu',80:'Przelotny deszcz',81:'Przelotne opady',82:'Ulewa',85:'Przelotny śnieg',86:'Silny przelotny śnieg',95:'Burza',96:'Burza z gradem',99:'Burza z silnym gradem'};
 const PTYPE=c=>c>=95?'burza'+(c>=96?' z gradem':''):KIND(c)=='snow'?'śnieg':KIND(c)=='rain'?(c<=57?'mżawka':c==56||c==66||c==67?'marznący deszcz':'deszcz'):'';
 const BAR=c=>c>=95?'#b48cff':KIND(c)=='snow'?'#ffffff':'#4aa3ff';
-function wind(v){return v>=62?['pizga jak na kieleckim dworcu',3]:v>=40?['duży',2]:v>=20?['średni',1]:['mały',0]}
+function wind(v){return v>=40?['pizdzi jak na kieleckim dworcu',2]:v>=20?['średni',1]:['mały',0]}
 function uvCat(u){return u<3?'niski':u<6?'umiarkowany':u<8?'wysoki':u<11?'bardzo wysoki':'ekstremalny'}
 const r=n=>Math.round(n);
 function advice(d){const a=[],t=d.current.apparent_temperature,k=KIND(d.current.weather_code),w=d.current.wind_speed_10m,u=Math.max(d.current.uv_index||0,0);
@@ -100,6 +110,7 @@ function render(d){
  const c=d.current,code=c.weather_code,night=!c.is_day,k=KIND(code);
  d._i=Math.max(0,d.hourly.time.indexOf(c.time.slice(0,13)+':00'));
  document.body.className=night&&k!='rain'&&k!='snow'&&k!='storm'?'night':({sun:'sun',partly:'sun',cloud:'cloud',fog:'fog',rain:'rain',snow:'snow',storm:'storm'})[k];
+ setFx(['sun','rain','snow','storm'].includes(document.body.className)?document.body.className:'');
  const sunT=c.is_day?c.temperature_2m+Math.min(7,(c.shortwave_radiation||0)/130):null;
  const ws=wind(c.wind_speed_10m),pt=PTYPE(code);
  const fmt=(s,o)=>new Date(s).toLocaleString('pl-PL',o);
@@ -120,10 +131,10 @@ function render(d){
  <div class="tile wind">${ws[1]>=2?icon('wind'):''}<div><b>${r(c.wind_speed_10m)} km/h</b><span>wiatr: ${ws[0]}</span></div></div>
  </div></section>
  <section class="panel"><h2>Opady w najbliższych 24 godzinach</h2><div class="strip">${h}</div><div class="note">Pełny słupek = 5 mm na godzinę. Kolor: niebieski deszcz, biały śnieg, fioletowy burza. Pod słupkiem szansa opadów.</div></section>
- <section class="panel"><h2>Słońce</h2><div class="tiles"><div class="tile"><b>${fmt(d.daily.sunrise[0],{hour:'2-digit',minute:'2-digit'})}</b><span>wschód</span></div><div class="tile"><b>${fmt(d.daily.sunset[0],{hour:'2-digit',minute:'2-digit'})}</b><span>zachód</span></div></div></section>
- <section class="panel"><h2>Jak się ubrać</h2><div>${advice(d)}</div></section>
+ ${sunHTML(d)}
+ ${fitHTML(d)}
  <section class="panel"><h2>14 dni</h2>${dl}</section>`;
- renderFav()}
+ renderFav();tickSun()}
 function setPlace(p){place=p;store.set('kp_place',p);$('#q').value='';hideSug();load()}
 function renderFav(){const on=favs.some(f=>f.lat==place.lat&&f.lon==place.lon);$('#fav').textContent=on?'★':'☆';
  $('#favs').innerHTML=favs.map((f,i)=>`<button data-i="${i}">${esc(f.name)}</button>`).join('')}
@@ -142,5 +153,46 @@ $('#gps').onclick=()=>{if(!navigator.geolocation){$('#status').textContent='Ta p
  navigator.geolocation.getCurrentPosition(async pos=>{const lat=+pos.coords.latitude.toFixed(3),lon=+pos.coords.longitude.toFixed(3);let name='Moja lokalizacja',country='';
   try{const j=await(await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=pl`)).json();name=j.city||j.locality||name;country=j.countryName||''}catch(e){}
   setPlace({name,country,lat,lon})},()=>{$('#status').textContent='Brak zgody na lokalizację. Włącz ją w ustawieniach przeglądarki albo wpisz miasto.'},{timeout:10000})};
+/* animacje tła */
+const fx=$('#fx'),cx=fx.getContext('2d'),RM=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let W,H,mode='',parts=[],bolt=null,flash=0,nextBolt=0;
+function size(){const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;fx.width=W*d;fx.height=H*d;cx.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();
+function mk(m,init){return m=='snow'?{x:Math.random()*W,y:init?Math.random()*H:-5,r:1.5+Math.random()*2.5,v:.6+Math.random()*1.2,ph:Math.random()*6,w:.6+Math.random()}:{x:Math.random()*W*1.2,y:init?Math.random()*H:-20,l:10+Math.random()*12,v:(m=='storm'?16:12)+Math.random()*8}}
+function setFx(m){if(m==mode)return;mode=RM?'':m;parts=[];const s=W<600?1:1.7,n=mode=='rain'?90*s:mode=='storm'?140*s:mode=='snow'?60*s:0;for(let i=0;i<n;i++)parts.push(mk(mode,true));bolt=null;flash=0;nextBolt=0}
+function drawSun(t){cx.save();cx.translate(W*.85,-10);const g=cx.createRadialGradient(0,0,0,0,0,260);g.addColorStop(0,'rgba(255,230,120,.55)');g.addColorStop(1,'rgba(255,230,120,0)');cx.fillStyle=g;cx.beginPath();cx.arc(0,0,260,0,7);cx.fill();
+ cx.rotate(t/18000);const L=Math.max(W,H)*1.3;for(let i=0;i<14;i++){cx.rotate(Math.PI*2/14);cx.fillStyle='rgba(255,240,170,'+(.09+.06*Math.sin(t/1500+i))+')';cx.beginPath();cx.moveTo(0,0);cx.lineTo(-70,L);cx.lineTo(70,L);cx.fill()}cx.restore()}
+function makeBolt(){const p=new Path2D();let x=W*(.15+Math.random()*.7),y=0;p.moveTo(x,y);while(y<H*.55){x+=(Math.random()-.5)*60;y+=20+Math.random()*30;p.lineTo(x,y);if(Math.random()<.12){let bx=x,by=y;for(let k=0;k<4;k++){bx+=(Math.random()-.3)*40;by+=20;p.lineTo(bx,by)}p.moveTo(x,y)}}return p}
+function lightning(t){if(t>nextBolt){bolt=makeBolt();flash=1;nextBolt=t+2500+Math.random()*5000}
+ if(flash>0){cx.fillStyle='rgba(220,230,255,'+flash*.35+')';cx.fillRect(0,0,W,H);if(bolt){cx.strokeStyle='rgba(255,255,255,'+Math.min(1,flash*1.4)+')';cx.lineWidth=2.5;cx.shadowColor='#bcd4ff';cx.shadowBlur=18;cx.stroke(bolt);cx.shadowBlur=0}flash-=.045;if(flash<=0)bolt=null}}
+function frame(t){cx.clearRect(0,0,W,H);
+ if(mode=='sun')drawSun(t);
+ else if(mode=='rain'||mode=='storm'){cx.strokeStyle=mode=='storm'?'rgba(200,215,255,.55)':'rgba(190,215,255,.5)';cx.lineWidth=1.3;cx.beginPath();for(const p of parts){cx.moveTo(p.x,p.y);cx.lineTo(p.x-p.l*.15,p.y+p.l);p.y+=p.v;p.x-=p.v*.15;if(p.y>H){p.y=-20;p.x=Math.random()*W*1.2}}cx.stroke();if(mode=='storm')lightning(t)}
+ else if(mode=='snow'){cx.fillStyle='rgba(255,255,255,.85)';for(const p of parts){cx.beginPath();cx.arc(p.x+Math.sin(p.ph+t/1000*p.w)*20,p.y,p.r,0,7);cx.fill();p.y+=p.v;if(p.y>H+5){p.y=-5;p.x=Math.random()*W}}}
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+/* ubiór */
+function fitHTML(d){const c=d.current,t=c.apparent_temperature,k=KIND(c.weather_code),w=c.wind_speed_10m,u=c.uv_index||0,it=[];
+ const rain=k=='rain'||d.hourly.time.slice(d._i,d._i+12).some((x,j)=>d.hourly.precipitation_probability[d._i+j]>50&&KIND(d.hourly.weather_code[d._i+j])!='snow');
+ if(t<5)it.push(['🧢','czapka zimowa']);else if(t>=22&&c.is_day)it.push(['🧢','czapka z daszkiem']);
+ if(t<0)it.push(['🧣','szalik']);if(t<2)it.push(['🧤','rękawice']);
+ if(t<-5)it.push(['🧥','gruba kurtka zimowa']);else if(t<5)it.push(['🧥','kurtka zimowa']);else if(rain)it.push(['🧥','kurtka przeciwdeszczowa']);else if(t<12)it.push(['🧥','ciepła kurtka']);else if(t<18)it.push(['🧶','bluza lub sweter']);else if(t<24)it.push(['👕','t-shirt']);else it.push(['👕','cienki t-shirt']);
+ if(t<-5)it.push(['👖','długie spodnie, najlepiej ocieplane']);else if(t<20)it.push(['👖','długie spodnie']);else if(t<26)it.push(['👖','lekkie spodnie']);else it.push(['🩳','krótkie spodenki']);
+ if(k=='snow'||t<0)it.push(['🥾','buty zimowe']);else if(rain)it.push(['🥾','buty wodoodporne']);else if(t>=24)it.push(['🩴','sandały lub lekkie buty']);else it.push(['👟','wygodne buty']);
+ if(k=='storm')it.push(['⚡','burza — lepiej zostań w domu']);else if(rain)it.push(['☂️','parasol']);
+ if(w>=40)it.push(['🌬️','warstwa wiatroszczelna']);if(u>=6)it.push(['🕶️','okulary i krem z filtrem']);
+ return `<section class="panel"><h2>Jak się ubrać</h2><div class="fitw"><div class="ft">${advice(d)}</div><div class="fit">${it.map(([e,l])=>`<div class="it"><i>${e}</i><span>${l}</span></div>`).join('')}</div></div></section>`}
+/* słońce */
+let SUN=null;const hm=ms=>new Date(ms).toISOString().slice(11,16);
+function sunHTML(d){const T=s=>s?Date.parse(s+'Z'):NaN,rise=T(d.daily.sunrise[0]),set=T(d.daily.sunset[0]),nr=T(d.daily.sunrise[1]);
+ if(isNaN(rise)||isNaN(set)){SUN=null;return '<section class="panel"><h2>Słońce</h2><div>W tym miejscu o tej porze roku nie ma wschodu albo zachodu słońca.</div></section>'}
+ SUN={rise,set,nr,off:d.utc_offset_seconds*1000};const len=set-rise,lh=Math.floor(len/36e5),lm=Math.round(len%36e5/6e4);
+ return `<section class="panel"><h2>Słońce</h2><div class="cd" id="cd"></div><svg id="arc" viewBox="0 0 300 120"><path d="M20 100A130 80 0 0 1 280 100" fill="none" stroke="#fff6" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/><path id="arcp" d="" fill="none" stroke="#ffd35a" stroke-width="4" stroke-linecap="round"/><line x1="8" y1="100" x2="292" y2="100" stroke="#fff8" stroke-width="2"/><circle id="sd" r="9" fill="#ffc93c" stroke="#fff" stroke-width="2" display="none"/></svg><div class="tiles"><div class="tile"><b>${hm(rise)}</b><span>wschód</span></div><div class="tile"><b>${hm(set)}</b><span>zachód</span></div><div class="tile"><b>${lh} h ${lm} min</b><span>długość dnia</span></div><div class="tile"><b>${hm((rise+set)/2)}</b><span>słońce najwyżej</span></div></div></section>`}
+function tickSun(){const el=$('#cd');if(!el||!SUN)return;const now=Date.now()+SUN.off,{rise,set,nr}=SUN;let lab,ms;
+ if(now<rise){lab='Wschód słońca za';ms=rise-now}else if(now<set){lab='Zachód słońca za';ms=set-now}else{lab='Wschód słońca jutro za';ms=nr-now}
+ if(isNaN(ms))el.innerHTML='<span>Słońce już zaszło</span>';else{const s=Math.floor(ms/1000);el.innerHTML=`<span>${lab}</span><b>${Math.floor(s/3600)} h ${Math.floor(s%3600/60)} min ${s%60} s</b>`}
+ const p=(now-rise)/(set-rise),dot=$('#sd'),pp=$('#arcp');
+ if(p>=0&&p<=1){const x=150-130*Math.cos(Math.PI*p),y=100-80*Math.sin(Math.PI*p);dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.removeAttribute('display');pp.setAttribute('d',`M20 100A130 80 0 0 1 ${x} ${y}`)}else{dot.setAttribute('display','none');pp.setAttribute('d','')}}
+setInterval(tickSun,1000);
 renderFav();load();setInterval(load,600000);
 </script></body></html>
